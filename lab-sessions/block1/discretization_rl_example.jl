@@ -27,23 +27,23 @@ end
 
 # ╔═╡ 89d029a8-e8de-11f1-3f82-2322abb7406e
 md"""
-# Modelling of Continuous System with Latched Inputs (Discretization)
+# Discretization of a Continuous-Time RL Circuit
 
 In digital control systems, continuous-time plant models must be converted into discrete-time models so that they can run on microcontrollers or digital signal processors.  
 
 Consider a typical power-electronic application such as an inverter-fed motor drive or a switched-mode DC–DC converter. The controller periodically samples the measured voltages and currents (sampled outputs), computes the control law, and then updates the duty cycle that is sent to the power stage. Between sampling instants the duty cycle is held constant (latched input).  
 
-The discrete-time model that is obtained under these practical assumptions—sampled measurements and a constant (zero-order-held) control input over each sampling period—is called the **zero-order-hold (ZOH) discretisation**.
+ZOH discretization gives the exact sampled model for a plant input held constant over each sample period. In PWM the duty cycle is held, while the terminal voltage switches within the period. Using its period average defines a separate input model.
 
 ## Application to a RL circuit
 
-To model the RL circuit in a discrete way, we assume the input voltage is supplied in a stepped manner (e.g., fed by an ideal inverter), during the ``k``-th step,
+For the held-voltage RL model, assume a constant input voltage over each sampling interval.
 
 ```math
-v(t) = v[k], \quad t_k\leq t\leq t_{k+1},
+v(t) = v[k], \quad t_k\leq t<t_{k+1},
 ```
 
-``t_k`` and ``t_{k+1}`` are the sampling times and and ``T=t_{k+1}-t_k`` is the sample period for the ``k``-th step. We know the ODE describing the dynamics of the RL circuit is
+``t_k`` and ``t_{k+1}`` are the sampling times and ``T=t_{k+1}-t_k`` is the sample period for the ``k``-th step. We know the ODE describing the dynamics of the RL circuit is
 
 ```math
 v(t) = Ri(t) + L\frac{\mathrm{d}i(t)}{\mathrm{d}t}.
@@ -51,19 +51,19 @@ v(t) = Ri(t) + L\frac{\mathrm{d}i(t)}{\mathrm{d}t}.
 
 ### Zero-order-hold
 
-Applying Laplace transform with the initial condition at the ``k``-th step ``i(t=t_k) = i[k]``, we get
+Using local time measured from the start of the interval, apply the Laplace transform with the initial condition at the ``k``-th step ``i(t=t_k) = i[k]``, we get
 
 ```math
 sI(s) - i[k] = \frac{1}{L}\left[V(s)-RI(s)\right].
 ```
 
-The input voltage is a step function, therefore ``V(s) = \frac{v_k}{s}``. Substituting it to the equation above, the current in Laplace domain is solved
+The input voltage is a step function, therefore ``V(s) = \frac{v[k]}{s}``. Substituting it to the equation above, the current in Laplace domain is solved
 
 ```math
 I(s) = \frac{1}{s(s+\frac{R}{L})}\frac{v[k]}{L}+\frac{1}{s+\frac{R}{L}}i[k].
 ```
 
-Appying the inverse Laplace transform ([check this table](https://lpsa.swarthmore.edu/LaplaceZTable/LaplaceZFuncTable.html)), the time domain solution to the time response in the ``k``-th step is
+Applying the inverse Laplace transform ([check this table](https://lpsa.swarthmore.edu/LaplaceZTable/LaplaceZFuncTable.html)), the time domain solution to the time response in the ``k``-th step is
 
 ```math
 i[k+1] = \left(1-e^{-\frac{R}{L}T}\right)\frac{v[k]}{R}+e^{-\frac{R}{L}T}i[k].
@@ -166,10 +166,10 @@ The Backward Euler method approximates the derivative by a backward difference:
 \frac{\mathrm{d}i(t)}{\mathrm{d}t}\bigg|_{t=t_{k+1}} \approx \frac{i[k+1]-i[k]}{T}.
 ```
 
-Evaluating the RL equation at the next sampling instant and solving for ``i[k+1]`` (assuming ``v[k+1]=v[k]``) gives
+Evaluating the RL equation at the next sampling instant and solving for ``i[k+1]``  gives
 
 ```math
-i[k+1] = \frac{1}{1+\frac{R}{L}T}\,i[k] + \frac{\frac{T}{L}}{1+\frac{R}{L}T}\,v[k].
+i[k+1] = \frac{1}{1+\frac{R}{L}T}\,i[k] + \frac{\frac{T}{L}}{1+\frac{R}{L}T}\,v[k+1].
 ```
 
 In general, for a continuous system with transfer function ``G(s)`` and sample period ``T``, the Backward Euler equivalent is obtained by the substitution
@@ -184,31 +184,43 @@ i.e.
 G(z) = G(s)\Big|_{s=\frac{z-1}{T z}}.
 ```
 
-For a general continuous-time state-space model the Backward Euler discretisation is
+For the physical state and right-endpoint input samples, the state and output equations are
+```math
+\mathbf{x}[k+1]=\mathbf{A}_d\mathbf{x}[k]+\mathbf{B}_d\mathbf{u}[k+1],
+\qquad \mathbf{y}[k]=\mathbf{C}\mathbf{x}[k]+\mathbf{D}\mathbf{u}[k],
+```
+with
 
 ```math
 \begin{align}
 \mathbf{A}_d &= (\mathbf{I} - \mathbf{A}T)^{-1}, \\
-\mathbf{B}_d &= (\mathbf{I} - \mathbf{A}T)^{-1}\mathbf{B}T, \\
-\mathbf{C}_d &= \mathbf{C}, \\
-\mathbf{D}_d &= \mathbf{D}.
+\mathbf{B}_d &= (\mathbf{I} - \mathbf{A}T)^{-1}\mathbf{B}T.
 \end{align}
 ```
 
+The standard realization of the transfer-function substitution uses the state
+``\boldsymbol{\xi}[k]=\mathbf{x}[k]-\mathbf{B}_d\mathbf{u}[k]``.
+It has the same ``\mathbf{A}_d,\mathbf{B}_d``, with
+``\boldsymbol{\xi}[k+1]=\mathbf{A}_d\boldsymbol{\xi}[k]+\mathbf{B}_d\mathbf{u}[k]``,
+``\mathbf{C}_d=\mathbf{C}`` and ``\mathbf{D}_d=\mathbf{D}+\mathbf{C}\mathbf{B}_d``.
+
+For the voltage held over the current interval, the demo evaluates the right
+endpoint from the left, so ``v(t_{k+1}^{-})=v[k]``.
+
 ### Bilinear
 
-The bilinear (Tustin / trapezoidal) method averages the Forward and Backward Euler approximations:
+The trapezoidal rule approximates the integral of the RL equation over one sample interval using the mean of the two endpoint slopes. This yields the bilinear (Tustin) method.
 
 ```math
-\frac{\mathrm{d}i(t)}{\mathrm{d}t}\approx\frac{1}{2}\left(
-\frac{v[k]-Ri[k]}{L}+\frac{v[k]-Ri[k+1]}{L}
+\frac{i[k+1]-i[k]}{T}\approx\frac{1}{2}\left(
+\frac{v[k]-Ri[k]}{L}+\frac{v[k+1]-Ri[k+1]}{L}
 \right).
 ```
 
 Solving for the next state yields
 
 ```math
-i[k+1] = \frac{1-\alpha}{1+\alpha}\,i[k] + \frac{\frac{T}{L}}{1+\alpha}\,v[k],
+i[k+1] = \frac{1-\alpha}{1+\alpha}\,i[k] + \frac{\frac{T}{2L}}{1+\alpha}\,(v[k]+v[k+1]),
 \qquad
 \alpha=\frac{RT}{2L}.
 ```
@@ -237,20 +249,29 @@ For a general continuous-time state-space model the bilinear discretisation is
 \end{align}
 ```
 
-The output matrices above correspond to the consistent Tustin transformation; the simpler choice ``\mathbf{C}_d=\mathbf{C}``, ``\mathbf{D}_d=\mathbf{D}`` is also frequently used.
-
 """
 
 # ╔═╡ d7694b2c-03e0-4027-9ced-5ac4832c7596
 md"""
 ## Demonstration in Julia: RL load fed by a PWM controlled H-bridge
 
-Assume an RL circuit is fed by pulsed voltage with certain duty cycle and a fixed switching frequency (e.g., a PWM controlled H-bridge). The parameters of the circuit are as follows.
+The center-aligned PWM applies ``V_s`` between
+``(k+(1-D)/2)T`` and ``(k+(1+D)/2)T``, and zero otherwise,
+with ``T=1/f_s``. The PWM reference and all four discrete models are compared at
+``t_k^{\mathrm{mid}}=(k+1/2)T`` for ``k=0,\ldots,N-1``.
+
+The four discrete methods use the period-average voltage ``V_s D``. Each method
+starts from ``i(0)=0``, takes time steps of length ``T``. Their differences from average-voltage ZOH show
+discretization error on the common input model.
+
+With these parameters, the Forward Euler pole is ``1-5000/f_s``.
+The method is asymptotically stable above 2.5 kHz, oscillates without decay
+at 2.5 kHz, and diverges below 2.5 kHz.
 
 
-|Inductance ($L$) | Resistance ($R$) | Switching frequency ($f_s$) | Duty cycle ($D$)| Voltage Amplitude ($V_s$) |
+|Inductance (``L``) | Resistance (``R``) | Switching frequency (``f_s``) | Duty cycle (``D``)| Voltage Amplitude (``V_s``) |
 |-----------------|------------------|-----------------------------|-----------------|---------------------------|
-|$1.2~\mathrm{mH}$| $6.0~\Omega$     | $1-40~\mathrm{kHz}$           | $0.1-0.9$           | $150~\mathrm{V}$          |
+|``1.2~\mathrm{mH}``| ``6.0~\Omega``     | ``1-40~\mathrm{kHz}``           | ``0.1-0.9``           | ``150~\mathrm{V}``          |
 """
 
 # ╔═╡ b15cae43-a98f-4a55-8192-22e51fdc5ced
@@ -262,27 +283,39 @@ begin
     n_period = 30
 end
 
-# ╔═╡ 81627ba1-a925-43b1-85c5-77e5bb7c7f3a
+# ╔═╡ 7ecd29b6-4025-455a-abff-136c4b0467ce
 # model functions
 
 begin
-    function v_pwm(t, D, V_s, fs)
-        x_period = mod(t * fs, 1.0)
-        return x_period <= D ? V_s : 0.0
+    function center_aligned_pwm(t::Real, D::Real, T::Real; Vhigh::Real = 1.0)
+        isfinite(t) || throw(ArgumentError("t must be finite"))
+        0 <= D <= 1 || throw(ArgumentError("D must be between 0 and 1"))
+        isfinite(T) && T > 0 || throw(ArgumentError("T must be finite and positive"))
+    
+        Vlow = zero(Vhigh)
+        D == 0 && return Vlow
+        D == 1 && return Vhigh
+    
+        phase = mod(t, T) / T
+        rise = (1 - D) / 2
+        fall = (1 + D) / 2
+    
+        return rise <= phase < fall ? Vhigh : Vlow
     end
 
-    function RL_ode!(du, u, p, t)
-        R, L, V_s, D, fs = p
-        i_L = u[1]
-        v_s = v_pwm(t, D, V_s, fs)
-        du[1] = (v_s - R * i_L) / L
+    function RL_ode!(dx, x, p, t)
+        R, L, V_s, T, D = p
+        i_L = x[1]
+        v_s = center_aligned_pwm(t, D, T; Vhigh=V_s)
+        dx[1] = (v_s - R * i_L) / L
     end
 
     # Discrete models
     function RL_ZOH(ik, R, L, V_s, D, fs)
         v_k = V_s * D
-        A_coef = exp(-R / (L * fs))
-        return (1 - A_coef) * v_k / R + A_coef * ik
+        q = R / (L * fs)
+        A_coef = exp(-q)
+        return -expm1(-q) * v_k / R + A_coef * ik
     end
 
     function RL_FE(ik, R, L, V_s, D, fs)
@@ -307,6 +340,7 @@ begin
         return (ik * (1 - α) + (h / L) * v_k) / (1 + α)
     end
 
+    # Discretize using four different methods
     function dist_solve(R, L, V_s, D, fs, n_period)
         ik_zoh = ik_fe = ik_be = ik_bil = 0.0
         k_dist = collect(0:n_period)
@@ -326,20 +360,20 @@ begin
 
     function solve_RL(R, L, V_s, D, fs, n_period)
         tspan = (0.0, n_period / fs)
-        p = (R, L, V_s, D, fs)
+        p = (R, L, V_s, 1/fs, D)
         prob = ODEProblem(RL_ode!, [0.0], tspan, p)
-        return solve(prob, Tsit5(), dtmax = 1 / (fs * 50))
+        return solve(prob, Tsit5(); dtmax = 1 / (fs * 50))
     end
 end
 
-# ╔═╡ 9c096bda-3ed2-4058-97fe-948df050afd6
+# ╔═╡ 9cfefc71-ef52-47c5-b2fb-f09886c1c30d
 md"""
 **Switching Frequency (Hz)** $(@bind fs Slider(1.0e3:100.0:40.0e3; default=5e3, show_value=true))
 
 **Duty Cycle** $(@bind D Slider(0.1:0.1:0.9; default=0.5, show_value=true))
 """
 
-# ╔═╡ 107d4a19-3f8d-46a8-8d34-b038d83037b8
+# ╔═╡ df5e0e94-9a44-46a0-9dd4-7ee390240c7e
 # interactive plot
 
 begin
@@ -348,22 +382,22 @@ begin
 
     t = sol.t
     il = [u[1] for u in sol.u]
-    t_dist = k_dist ./ fs
 
-    fig = Figure(size = (900, 550))
+    # interactive plot
+    fig = Figure(size = (680, 480))
     ax = Axis(fig[1, 1],
         xlabel = "time (s)",
         ylabel = "i_L (A)",
         title  = "RL circuit – continuous vs discrete methods\nfs = $(round(Int, fs)) Hz, D = $(round(D; digits=1))"
     )
 
-    lines!(ax, t, il, color = :red, linewidth = 2, label = "ODE (reference)")
-    stairs!(ax, t_dist, i_ZOH, step = :post, color = :blue,   linewidth = 1.5, label = "ZOH")
-    stairs!(ax, t_dist, i_FE,  step = :post, color = :green,  linewidth = 1.5, label = "Forward Euler")
-    stairs!(ax, t_dist, i_BE,  step = :post, color = :orange, linewidth = 1.5, label = "Backward Euler")
-    stairs!(ax, t_dist, i_BIL, step = :post, color = :purple, linewidth = 2,   label = "Bilinear (Tustin)")
+    lines!(ax, t, il, color = :red, linewidth = 2, label = "Center-aligned PWM (ODE)")
+    scatterlines!(ax, k_dist/fs, i_ZOH, color = :blue,   label = "ZOH (average voltage)")
+    scatterlines!(ax, k_dist/fs, i_FE, color = :green,  label = "Forward Euler (average voltage)")
+    scatterlines!(ax, k_dist/fs, i_BE, color = :orange, label = "Backward Euler (average voltage)")
+    scatterlines!(ax, k_dist/fs, i_BIL, color = :purple, label = "Bilinear (Tustin) (average voltage)")
 
-    axislegend(ax, position = :lt)
+    axislegend(ax, position = :cb)
     fig
 end
 
@@ -3151,8 +3185,8 @@ version = "4.1.0+0"
 # ╟─d7694b2c-03e0-4027-9ced-5ac4832c7596
 # ╠═2e2b237d-f2e7-4303-8abf-462ae5dfc254
 # ╠═b15cae43-a98f-4a55-8192-22e51fdc5ced
-# ╠═81627ba1-a925-43b1-85c5-77e5bb7c7f3a
-# ╟─9c096bda-3ed2-4058-97fe-948df050afd6
-# ╠═107d4a19-3f8d-46a8-8d34-b038d83037b8
+# ╠═7ecd29b6-4025-455a-abff-136c4b0467ce
+# ╟─9cfefc71-ef52-47c5-b2fb-f09886c1c30d
+# ╠═df5e0e94-9a44-46a0-9dd4-7ee390240c7e
 # ╟─00000000-0000-0000-0000-000000000001
 # ╟─00000000-0000-0000-0000-000000000002
