@@ -78,7 +78,7 @@ LC\frac{\mathrm{d}^2v_c(t)}{\mathrm{d}t^2}
 
 # ╔═╡ 663d3358-7dd3-4b29-8b67-afdef960cff2
 md"""
-## Symbolic derivation of the step response
+## Symbolic derivation of the step response in time domain
 
 """
 
@@ -100,6 +100,11 @@ begin
 	rlc_ode = L*C*Dₜ(Dₜ(v_c)) + R*C*Dₜ(v_c) + v_c - V_s
 	vc_gen = sympy_ode_solve(rlc_ode, v_c, t) # General solution
 end
+
+# ╔═╡ 0f5bdb72-c2c4-4747-a7ae-76f6d0062c16
+md"""
+Then the integration constants are identified.
+"""
 
 # ╔═╡ 5943e1e1-1ec2-4d80-9e9e-89af49713743
 begin
@@ -143,6 +148,164 @@ begin
     ])
 end
 
+# ╔═╡ 78503201-a7ca-4cc6-a838-2ffd7240a175
+md"""
+## Laplace-domain derivation of the step response
+
+Instead of solving the second-order differential equation directly in the time domain, we can transform the circuit equations into the complex frequency domain (``s``-domain) using the unilateral Laplace transform, ``\mathcal{L}\{f(t)\} = F(s) = \int_0^\infty f(t)e^{-st}\,\mathrm{d}t``.
+
+#### Transforming the circuit equations
+
+Assuming zero initial energy stored in the circuit (``v_c(0^-) = 0`` and ``i(0^-) = 0``), the differentiation property simplifies to ``\mathcal{L}\left\{\frac{\mathrm{d}f(t)}{\mathrm{d}t}\right\} = sF(s)``. Applying the Laplace transform to Kirchhoff's voltage law and the capacitor current relation gives:
+
+```math
+\begin{aligned}
+V_s(s) &= R I(s) + sL I(s) + V_c(s) \\
+I(s)   &= sC V_c(s)
+\end{aligned}
+```
+
+Substituting ``I(s) = sC V_c(s)`` into the KVL equation yields the algebraic transfer function from the input voltage ``V_s(s)`` to the capacitor voltage ``V_c(s)``:
+
+```math
+H(s) = \frac{V_c(s)}{V_s(s)} = \frac{1}{LCs^2 + RCs + 1} = \frac{\omega_0^2}{s^2 + 2\zeta\omega_0 s + \omega_0^2},
+```
+
+where the undamped natural frequency and damping ratio are
+
+```math
+\omega_0 = \frac{1}{\sqrt{LC}}, \qquad \zeta = \frac{R}{2}\sqrt{\frac{C}{L}}.
+```
+
+### Applying a step input
+
+For a step input of amplitude ``V_s`` applied at ``t = 0``, we have ``v_s(t) = V_s u(t)``, whose Laplace transform is ``V_s(s) = \frac{V_s}{s}``. Multiplying by the transfer function gives the s-domain capacitor voltage and inductor current:
+
+```math
+\begin{aligned}
+V_c(s) &= \frac{V_s}{s} \cdot \frac{\omega_0^2}{s^2 + 2\zeta\omega_0 s + \omega_0^2} \\
+I(s)   &= sC V_c(s) = \frac{V_s}{L} \cdot \frac{1}{s^2 + 2\zeta\omega_0 s + \omega_0^2}
+\end{aligned}
+```
+
+### Partial fraction expansion and inverse Laplace transform
+
+The poles of the second-order denominator are
+
+```math
+s_{1,2} = -\zeta\omega_0 \pm \omega_0\sqrt{\zeta^2 - 1} = -\alpha \pm \sqrt{\alpha^2 - \omega_0^2}, \qquad \alpha = \frac{R}{2L}.
+```
+
+Depending on the damping ratio ``\zeta``, partial fraction expansion of ``V_c(s)`` leads to three distinct time-domain step responses for ``t \ge 0`` (you may refer to a [Laplace transformation table](https://lpsa.swarthmore.edu/LaplaceZTable/LaplaceZFuncTable.html):
+
+* Underdamped (``0 \le \zeta < 1``): Complex conjugate poles ``s_{1,2} = -\alpha \pm j\omega_d`` with damped natural frequency ``\omega_d = \omega_0\sqrt{1 - \zeta^2}``. Completing the square gives:
+
+```math
+v_c(t) = V_s \left[ 1 - e^{-\alpha t} \left( \cos(\omega_d t) + \frac{\alpha}{\omega_d}\sin(\omega_d t) \right) \right], \qquad i(t) = \frac{V_s}{\omega_d L} e^{-\alpha t}\sin(\omega_d t).
+```
+
+* Critically damped (``\zeta = 1``): Repeated real pole ``s_1 = s_2 = -\alpha = -\omega_0``:
+
+```math
+v_c(t) = V_s \left[ 1 - e^{-\alpha t}(1 + \alpha t) \right], \qquad i(t) = \frac{V_s}{L} t e^{-\alpha t}.
+```
+
+* Overdamped (``\zeta > 1``): Two distinct negative real poles ``s_{1,2} = -\alpha \pm \sqrt{\alpha^2 - \omega_0^2}``:
+
+```math
+v_c(t) = V_s \left( 1 + \frac{s_2}{s_1 - s_2} e^{s_1 t} - \frac{s_1}{s_1 - s_2} e^{s_2 t} \right), \qquad i(t) = \frac{V_s}{L(s_1 - s_2)}\left(e^{s_1 t} - e^{s_2 t}\right).
+```
+
+"""
+
+# ╔═╡ b51bdc6c-83b2-4558-86f8-d6b3d243ff07
+md"""
+The laplace-domain approach provides an intuitive overview of the oscillating and damping behaviours of the system.
+
+The following code cell demonstrates how the Laplace-domain derivation of the step response is done using SymPy.
+"""
+
+# ╔═╡ b1ce2d52-5514-448b-b1d5-3835b3311bf2
+begin
+	s_sp = SymPy.symbols("s", positive=true)
+	t_sp = SymPy.symbols("t", positive=true)
+	R_sp, L_sp, C_sp, Vs_sp = SymPy.symbols("R L C V_s", positive=true)
+
+	# s-domain transfer function and step response
+	Vc_s = (Vs_sp / s_sp) * (1 / (L_sp * C_sp * s_sp^2 + R_sp * C_sp * s_sp + 1))
+	I_s  = s_sp * C_sp * Vc_s
+
+	# Inverse Laplace transform back to time domain (via SymPy.sympy)
+	vc_laplace = SymPy.sympy.inverse_laplace_transform(Vc_s, s_sp, t_sp, noconds=true)
+	i_laplace  = SymPy.sympy.inverse_laplace_transform(I_s,  s_sp, t_sp, noconds=true)
+
+	Markdown.parse("""
+	```math
+	\\begin{aligned}
+	v_c(t) &= $(SymPy.latex(vc_laplace)) \\\\
+	i(t)   &= $(SymPy.latex(i_laplace))
+	\\end{aligned}
+	```
+	""")
+end
+
+# ╔═╡ 96077f2e-f023-415b-83c8-d9a142e4f062
+md"""
+## Transfer function and state space
+"""
+
+# ╔═╡ 4e58f1c9-3fb4-4d36-813d-8a81ead6990f
+md"""
+Actually the natural response characteristics of the system can be observed from the eigen values of state matrix as well. The time-domain ODE solution, the Laplace-domain transfer function, and the state-space eigenvalues are three equivalent representations of the exact same underlying system dynamics. 
+
+When transforming the state-space equations 
+
+```math
+\dot{\mathbf{x}}(t) = \mathbf{A}\mathbf{x}(t) + \mathbf{B}u(t)
+``` 
+into the Laplace domain with zero initial conditions, solving 
+
+```math
+(s\mathbf{I} - \mathbf{A})\mathbf{X}(s) = \mathbf{B}U(s)
+``` 
+produces the resolvent matrix 
+
+```math
+(s\mathbf{I} - \mathbf{A})^{-1} = \frac{\operatorname{adj}(s\mathbf{I} - \mathbf{A})}{\det(s\mathbf{I} - \mathbf{A})},
+```
+whose denominator ``\det(s\mathbf{I} - \mathbf{A}) = 0`` is identical to the characteristic polynomial of both the state matrix $\mathbf{A}$ and the second-order differential equation. 
+
+Consequently, the eigenvalues ``\lambda_{1,2}`` of ``\mathbf{A}`` are the exact poles of the Laplace transfer function ``H(s)`` and the roots of the ODE's characteristic equation, directly governing the unforced natural response ``\mathbf{x}(t) = e^{\mathbf{A}t}\mathbf{x}(0)``: 
+* the trace ``\operatorname{tr}(\mathbf{A}) = \lambda_1 + \lambda_2 = -R/L = -2\zeta\omega_0`` determines the exponential decay rate and damping, 
+* the determinant ``\det(\mathbf{A}) = \lambda_1\lambda_2 = 1/(LC) = \omega_0^2`` sets the undamped natural frequency, and 
+* the discriminant ``\operatorname{tr}(\mathbf{A})^2 - 4\det(\mathbf{A})`` dictates whether the natural modes ``e^{\lambda_1 t}`` and ``e^{\lambda_2 t}`` decay monotonically (overdamped) or oscillate (underdamped) when transformed back into the time domain.
+"""
+
+# ╔═╡ 5e61d853-95da-4027-b57d-4a82fa74d5b5
+begin
+	@variables λ
+	I₂ = [1 0; 0 1]
+	A = [0 1/C; -1/L -R/L]
+	det₂(M) = M[1,1]*M[2,2] - M[1,2]*M[2,1]
+	# Characteristic polynomial: det(λI - A)
+	char_poly = expand(det₂(λ * I₂ - A))
+
+	# Solve char_poly ~ 0 for λ
+	eigvals_A = Symbolics.symbolic_solve(char_poly ~ 0, λ)
+
+	# Display characteristic polynomial and eigenvalues
+	Markdown.parse("""
+	**Characteristic Polynomial:**
+	```math
+	$(latexify(char_poly; env=:raw)) = 0
+	```
+	**Eigenvalues (Poles):**
+	```math
+	\\lambda_{1,2} = $(latexify(eigvals_A; env=:raw))
+	```
+	""")
+end
+
 # ╔═╡ d469083f-b4fe-4554-8d1b-a547190d771c
 md"""
 ## Discretization of the RLC circuit
@@ -158,9 +321,9 @@ Let ``T_s>0`` be the sampling period, with ``\mathbf{x}_k=\mathbf{x}(kT_s)`` and
 # ╔═╡ 6f39a6cd-76eb-4c25-a89b-5c92d8e88813
 begin
     @variables Tₛ # sample period
-    A = [0 1/C; -1/L -R/L]
+    #A = [0 1/C; -1/L -R/L]
     B = [0; 1/L]
-    I₂ = [1 0; 0 1]
+    #I₂ = [1 0; 0 1]
     # Explicit inverse avoids symbolic pivot comparisons.
     inv₂(M) = [M[2,2] -M[1,2]; -M[2,1] M[1,1]] /
         (M[1,1]*M[2,2] - M[1,2]*M[2,1])
@@ -356,9 +519,57 @@ md"""
 * **Resistance $R$ ($\Omega$):** $(@bind R_val Slider(0.1:0.1:20.0, default=2.0, show_value=true))
 * **Inductance $L$ (mH):** $(@bind L_mH Slider(1.0:1.0:100.0, default=10.0, show_value=true))
 * **Capacitance $C$ ($\mu$F):** $(@bind C_uF Slider(1.0:1.0:200.0, default=50.0, show_value=true))
-* **Sampling Period $T_s$ (ms):** $(@bind Ts_ms Slider(0.05:0.05:5.0, default=0.5, show_value=true))
+* **Sampling Period $T_s$ (ms):** $(@bind Ts_ms Slider(0.01:0.01:5.0, default=0.5, show_value=true))
 * **Simulation Duration $T_{\text{end}}$ (ms):** $(@bind Tend_ms Slider(5.0:1.0:50.0, default=15.0, show_value=true))
 """
+
+# ╔═╡ 110ff52a-f6fc-41c2-b9ef-2a9f54a763a9
+begin
+	# Convert slider values to SI units
+	_L = Float64(L_mH) * 1e-3
+	_C = Float64(C_uF) * 1e-6
+	_R = Float64(R_val)
+
+	# Undamped natural frequency, attenuation α, and damping ratio ζ
+	ω₀ = 1 / sqrt(_L * _C)                 # rad/s
+	f₀ = ω₀ / (2π)                         # Hz
+	α  = _R / (2 * _L)                     # nepers/s (decay rate)
+	ζ  = (_R / 2) * sqrt(_C / _L)          # dimensionless damping ratio
+
+	# Compute the two continuous-time poles s₁, s₂
+	disc = complex(α^2 - ω₀^2)
+	s₁ = -α + sqrt(disc)
+	s₂ = -α - sqrt(disc)
+
+	# Helper to format real or complex poles cleanly
+	function fmt_pole(s)
+		re = round(real(s), sigdigits=4)
+		im_val = imag(s)
+		if abs(im_val) < 1e-6
+			return "$(re)"
+		else
+			im_abs = round(abs(im_val), sigdigits=4)
+			sign_str = im_val >= 0 ? "+" : "-"
+			return "$(re) $(sign_str) j$(im_abs)"
+		end
+	end
+
+	regime = if ζ < 1.0 - 1e-9
+		"Underdamped (``\\zeta < 1``)"
+	elseif ζ > 1.0 + 1e-9
+		"Overdamped (``\\zeta > 1``)"
+	else
+		"Critically damped (``\\zeta = 1``)"
+	end
+
+	Markdown.parse("""
+	> **Natural Frequency (``\\omega_0``):** $(round(ω₀, sigdigits=4)) rad/s ($(round(f₀, sigdigits=4)) Hz)
+	>
+	> **Damping Coefficient (``\\zeta``):** $(round(ζ, sigdigits=4)) — $(regime)
+	>
+	> **System Poles (``s_{1,2}``):** ``s_1 = $(fmt_pole(s₁))`` rad/s, ``\\quad s_2 = $(fmt_pole(s₂))`` rad/s
+	""")
+end
 
 # ╔═╡ e8297442-a6d1-4107-9c9f-b1354ba428e3
 begin
@@ -399,19 +610,19 @@ begin
 
 	# Plot 1: Capacitor Voltage vC(t)
 	p1 = plot(t_cont_ms, vc_exact, label="Exact (Continuous)", lw=2.5, color=:black,
-		ylabel="vC [V]", title="Step Response Comparison (Vs = 1 V)")
-	plot!(p1, t_disc_ms, vc_FE,  label="Forward Euler",  seriestype=:steppost, ls=:dash, marker=:circle, ms=3)
-	plot!(p1, t_disc_ms, vc_BE,  label="Backward Euler", seriestype=:steppost, ls=:dot,  marker=:square, ms=3)
-	plot!(p1, t_disc_ms, vc_TU,  label="Tustin",         seriestype=:steppost, ls=:dashdot, marker=:diamond, ms=3)
-	plot!(p1, t_disc_ms, vc_ZOH, label="ZOH",            seriestype=:steppost, marker=:utriangle, ms=3)
+		ylabel="\$v_C(t) [\\mathrm{V}]\$", title="Step Response Comparison (\$V_s = 1~\\mathrm{V}\$)")
+	plot!(p1, t_disc_ms, vc_FE,  label="Forward Euler",  lw=1.5, seriestype=:steppost, ls=:dash, ms=3)
+	plot!(p1, t_disc_ms, vc_BE,  label="Backward Euler", lw=1.5, seriestype=:steppost, ls=:dot,  ms=3)
+	plot!(p1, t_disc_ms, vc_TU,  label="Tustin", lw=1.5,        seriestype=:steppost, ls=:dashdot, ms=3)
+	plot!(p1, t_disc_ms, vc_ZOH, label="ZOH", lw=1.5, seriestype=:steppost, ms=3)
 
 	# Plot 2: Inductor Current i(t)
 	p2 = plot(t_cont_ms, i_exact, label="Exact (Continuous)", lw=2.5, color=:black,
-		xlabel="Time [ms]", ylabel="i [A]", legend=false)
-	plot!(p2, t_disc_ms, i_FE,  label="Forward Euler",  seriestype=:steppost, ls=:dash, marker=:circle, ms=3)
-	plot!(p2, t_disc_ms, i_BE,  label="Backward Euler", seriestype=:steppost, ls=:dot,  marker=:square, ms=3)
-	plot!(p2, t_disc_ms, i_TU,  label="Tustin",         seriestype=:steppost, ls=:dashdot, marker=:diamond, ms=3)
-	plot!(p2, t_disc_ms, i_ZOH, label="ZOH",            seriestype=:steppost, marker=:utriangle, ms=3)
+		xlabel="Time [ms]", ylabel="\$i(t) [\\mathrm{A}]\$", legend=false)
+	plot!(p2, t_disc_ms, i_FE,  label="Forward Euler",  lw=1.5, seriestype=:steppost, ls=:dash, ms=3)
+	plot!(p2, t_disc_ms, i_BE,  label="Backward Euler", lw=1.5, seriestype=:steppost, ls=:dot,  ms=3)
+	plot!(p2, t_disc_ms, i_TU,  label="Tustin", lw=1.5,         seriestype=:steppost, ls=:dashdot, ms=3)
+	plot!(p2, t_disc_ms, i_ZOH, label="ZOH", lw=1.5, seriestype=:steppost, ms=3)
 
 	# Clamp y-axis slightly in case Forward Euler goes unstable at large Ts
 	ylim_vc = extrema(vc_exact)
@@ -424,6 +635,18 @@ begin
 
 	plot(p1, p2, layout=(2, 1), size=(800, 550))
 end
+
+# ╔═╡ bc1c1589-05dd-46db-a573-57e55d2bb8e9
+md"""
+
+## Assignment 1
+
+Following the example of the RL circuit, simulate the RLC circuit when it is fed by a PWM voltage source using DifferentialEquations.jl, and compare the results with those obtained from the discretized model in the cells below.
+
+"""
+
+# ╔═╡ 9bc2c22f-2c88-49dd-b7be-c8da16e0002c
+
 
 # ╔═╡ 00000000-0000-0000-0000-000000000001
 PLUTO_PROJECT_TOML_CONTENTS = """
@@ -553,9 +776,9 @@ version = "0.4.0"
 
 [[deps.ArrayInterface]]
 deps = ["Adapt", "LinearAlgebra"]
-git-tree-sha1 = "1aec1ff0dcaa83a484e7f72097562fa3102c6722"
+git-tree-sha1 = "9b025f0bb87251c579ae2635fb300ee47c4befa4"
 uuid = "4fba245c-0d91-5ea0-9b3e-6abc04ee57a9"
-version = "7.30.2"
+version = "7.31.0"
 
     [deps.ArrayInterface.extensions]
     ArrayInterfaceAMDGPUExt = "AMDGPU"
@@ -566,6 +789,7 @@ version = "7.30.2"
     ArrayInterfaceChainRulesCoreExt = "ChainRulesCore"
     ArrayInterfaceChainRulesExt = "ChainRules"
     ArrayInterfaceFillArraysExt = "FillArrays"
+    ArrayInterfaceForwardDiffExt = "ForwardDiff"
     ArrayInterfaceGPUArraysCoreExt = "GPUArraysCore"
     ArrayInterfaceGPUArraysCoreTrackerExt = ["GPUArraysCore", "Tracker"]
     ArrayInterfaceMetalExt = "Metal"
@@ -573,6 +797,8 @@ version = "7.30.2"
     ArrayInterfaceSparseArraysExt = "SparseArrays"
     ArrayInterfaceStaticArraysCoreExt = "StaticArraysCore"
     ArrayInterfaceTrackerExt = "Tracker"
+    ArrayInterfaceUnitfulExt = "Unitful"
+    FixedSizeArraysExt = "FixedSizeArrays"
 
     [deps.ArrayInterface.weakdeps]
     AMDGPU = "21141c5a-9bdb-4563-92ae-f87d6854732e"
@@ -583,12 +809,15 @@ version = "7.30.2"
     ChainRules = "082447d4-558c-5d27-93f4-14fc19e9eca2"
     ChainRulesCore = "d360d2e6-b24c-11e9-a2a3-2a2ae2dbcce4"
     FillArrays = "1a297f60-69ca-5386-bcde-b61e274b549b"
+    FixedSizeArrays = "3821ddf9-e5b5-40d5-8e25-6813ab96b5e2"
+    ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
     GPUArraysCore = "46192b85-c4d5-4398-a991-12ede77f4527"
     Metal = "dde4c033-4e86-420c-a63e-0dd931031962"
     ReverseDiff = "37e2e3b7-166d-5795-8a7a-e32c996b4267"
     SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
     StaticArraysCore = "1e83bf80-4336-4d27-bf5d-d5a4f845583c"
     Tracker = "9f7883ad-71c0-57eb-9f7f-b5c9e6d3789c"
+    Unitful = "1986cc42-f94f-5a68-af5c-568840ba703d"
 
 [[deps.Artifacts]]
 uuid = "56f22d72-fd6d-98f1-02f0-08ddc0907c33"
@@ -618,15 +847,15 @@ uuid = "c3b6d118-76ef-56ca-8cc7-ebb389d030a1"
 version = "0.3.7"
 
 [[deps.Bzip2_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl"]
-git-tree-sha1 = "1b96ea4a01afe0ea4090c5c8039690672dd13f2e"
+deps = ["Artifacts", "LazyJLLWrappers", "Libdl"]
+git-tree-sha1 = "4d0b66ab0ba8ed6fccfd82631775b22fc1f6823a"
 uuid = "6e34b625-4abd-537c-b88f-471c36dfa7a0"
-version = "1.0.9+0"
+version = "1.0.10"
 
 [[deps.CEnum]]
-git-tree-sha1 = "bcf137722d8a23a2e299ce86e3f43aa963d6a03a"
+git-tree-sha1 = "389ad5c84de1ae7cf0e28e381131c98ea87d54fc"
 uuid = "fa961155-64e5-5f13-b03f-caf6b980ea82"
-version = "1.0.0"
+version = "0.5.0"
 
 [[deps.Cairo_jll]]
 deps = ["Artifacts", "Bzip2_jll", "CompilerSupportLibraries_jll", "Fontconfig_jll", "FreeType2_jll", "Glib_jll", "JLLWrappers", "Libdl", "Pixman_jll", "Xorg_libXext_jll", "Xorg_libXrender_jll", "Zlib_jll", "libpng_jll"]
@@ -833,9 +1062,9 @@ version = "0.0.20230411+1"
 
 [[deps.Expat_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl"]
-git-tree-sha1 = "f2659a735f9360fedfa29925812380f322679e93"
+git-tree-sha1 = "30fbbf8fb9d4e5d3264b4eb10c04f8a9ebaf9381"
 uuid = "2e619515-83b5-522b-bb60-26c02a35a201"
-version = "2.10.0+0"
+version = "2.11.0+0"
 
 [[deps.ExprTools]]
 git-tree-sha1 = "d2e49e7efd29719d6f28b891b0e0e159daa9d2b4"
@@ -855,9 +1084,9 @@ version = "0.4.6"
 
 [[deps.FFMPEG_jll]]
 deps = ["Artifacts", "Bzip2_jll", "FreeType2_jll", "FriBidi_jll", "JLLWrappers", "LAME_jll", "Libdl", "Ogg_jll", "OpenSSL_jll", "Opus_jll", "PCRE2_jll", "Zlib_jll", "libaom_jll", "libass_jll", "libfdk_aac_jll", "libva_jll", "libvorbis_jll", "x264_jll", "x265_jll"]
-git-tree-sha1 = "d9d3cd382f2c999f684e6bfa4039fcc16c153b6f"
+git-tree-sha1 = "0e882760626767d5406472c645751551a8bb34fd"
 uuid = "b22a6f82-2f65-5046-a5b2-351ab43fb4e5"
-version = "9.0.2+0"
+version = "9.1.0+0"
 
 [[deps.FLINT_jll]]
 deps = ["Artifacts", "GMP_jll", "JLLWrappers", "Libdl", "MPFR_jll", "OpenBLAS32_jll"]
@@ -876,9 +1105,9 @@ version = "0.8.6"
 
 [[deps.Fontconfig_jll]]
 deps = ["Artifacts", "Bzip2_jll", "Expat_jll", "FreeType2_jll", "JLLWrappers", "Libdl", "Libuuid_jll", "Zlib_jll"]
-git-tree-sha1 = "e1e9ba3a8f5d71e6ae698f138a1362aeabb42e9f"
+git-tree-sha1 = "8de1957ed91ce3a9b03882a5759c151929a9aa06"
 uuid = "a3f928ae-7b40-5064-980b-68af3947d34b"
-version = "2.18.3+0"
+version = "2.18.4+0"
 
 [[deps.Format]]
 git-tree-sha1 = "9c68794ef81b08086aeb32eeaf33531668d5f5fc"
@@ -950,9 +1179,9 @@ version = "10.8.0+0"
 
 [[deps.Glib_jll]]
 deps = ["Artifacts", "GettextRuntime_jll", "JLLWrappers", "Libdl", "Libffi_jll", "Libiconv_jll", "Libmount_jll", "PCRE2_jll", "Zlib_jll"]
-git-tree-sha1 = "ea9f1fb37ff10597353b56f3ba0ebd525acef6e0"
+git-tree-sha1 = "1638fea231fe18a947dcbf007ce4975ffd2ef3aa"
 uuid = "7746bdde-850d-59dc-9ae8-88ece973131d"
-version = "2.90.1+0"
+version = "2.90.2+0"
 
 [[deps.Graphite2_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl"]
@@ -985,9 +1214,9 @@ weakdeps = ["DynamicPolynomials"]
 
 [[deps.HarfBuzz_jll]]
 deps = ["Artifacts", "Cairo_jll", "Fontconfig_jll", "FreeType2_jll", "Glib_jll", "Graphite2_jll", "JLLWrappers", "Libdl", "Libffi_jll"]
-git-tree-sha1 = "59d266e426ab9695f625fe2b6a51c2d3a04f1ecd"
+git-tree-sha1 = "3373195b17beba7ccc1c82f00db9859e82f74c6b"
 uuid = "2e76f6c2-a576-52d4-95c1-20adfe4de566"
-version = "100.15001.0+0"
+version = "100.15002.0+0"
 
 [[deps.HashArrayMappedTries]]
 git-tree-sha1 = "2eaa69a7cab70a52b9687c8bf950a5a93ec895ae"
@@ -1115,9 +1344,9 @@ version = "4.3.0+0"
 
 [[deps.LLVM]]
 deps = ["CEnum", "LLVMExtra_jll", "Libdl", "PrecompileTools", "Preferences", "Printf", "ScopedValues", "Unicode"]
-git-tree-sha1 = "3af56e9a0ce716c71b8a5d8947d41ecff4c09619"
+git-tree-sha1 = "f24ddf2a17dbc03897733b912895b9f7ab8ded1b"
 uuid = "929cbde3-209d-540e-8aea-75f648917ca0"
-version = "10.8.1"
+version = "10.8.3"
 
     [deps.LLVM.extensions]
     BFloat16sExt = "BFloat16s"
@@ -1161,6 +1390,12 @@ version = "0.16.18"
     SymEngine = "123dc426-2d89-5057-bbad-38513e3affd8"
     tectonic_jll = "d7dd28d6-a5e6-559c-9131-7eb760cdacc5"
 
+[[deps.LazyJLLWrappers]]
+deps = ["Artifacts", "Libdl", "Pkg", "Preferences", "TOML"]
+git-tree-sha1 = "4753919f2a12d14862eab9e4e4cfa2ed08af48d3"
+uuid = "21706172-204c-4d4f-5420-656854206f44"
+version = "1.2.7"
+
 [[deps.LibCURL]]
 deps = ["LibCURL_jll", "MozillaCACerts_jll"]
 uuid = "b27032c2-a3e7-50c8-80cd-2d36dbcbfd21"
@@ -1201,10 +1436,10 @@ uuid = "7e76a0d4-f3c7-5321-8279-8d96eeed0f29"
 version = "1.7.1+1"
 
 [[deps.Libiconv_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl"]
-git-tree-sha1 = "be484f5c92fad0bd8acfef35fe017900b0b73809"
+deps = ["Artifacts", "LazyJLLWrappers", "Libdl"]
+git-tree-sha1 = "7b395350a0ba7cf31fd533af9f59ebc8eb144e08"
 uuid = "94ce4f54-9a6c-5748-9c1c-f9c7231a4531"
-version = "1.18.0+0"
+version = "1.18.1"
 
 [[deps.Libmount_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl"]
@@ -1355,9 +1590,9 @@ version = "0.8.5+0"
 
 [[deps.OpenSSL_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl"]
-git-tree-sha1 = "20dd6a885a6fe8b07584d3eb8073133ad04c72e3"
+git-tree-sha1 = "93b696c7ef253653f6a563aa2fe37cfad8cb5708"
 uuid = "458c3c95-2e84-50aa-8efc-19380b2a3a95"
-version = "3.5.9+0"
+version = "3.5.10+0"
 
 [[deps.OpenSpecFun_jll]]
 deps = ["Artifacts", "CompilerSupportLibraries_jll", "JLLWrappers", "Libdl"]
@@ -1372,9 +1607,9 @@ uuid = "91d4177d-7536-5919-b921-800302f37372"
 version = "1.6.1+0"
 
 [[deps.OrderedCollections]]
-git-tree-sha1 = "b079a6affebde167dad8ffe0d670b53917fbcb68"
+git-tree-sha1 = "94ba93778373a53bfd5a0caaf7d809c445292ff4"
 uuid = "bac558e1-5e72-5ebc-8fee-abe8a469f55d"
-version = "2.0.3"
+version = "1.8.2"
 
 [[deps.PCRE2_jll]]
 deps = ["Artifacts", "Libdl"]
@@ -1674,9 +1909,9 @@ version = "0.3.1"
 
 [[deps.StaticArrays]]
 deps = ["LinearAlgebra", "PrecompileTools", "Random", "StaticArraysCore"]
-git-tree-sha1 = "c8bf24c3f713c724e7bceaf9d0bb6729dbd3c8cc"
+git-tree-sha1 = "e2d2ac3446375f17ddd340b197c2ea9fffbb6daa"
 uuid = "90137ffa-7385-5640-81b9-e52037218182"
-version = "1.9.25"
+version = "1.9.26"
 
     [deps.StaticArrays.extensions]
     StaticArraysChainRulesCoreExt = "ChainRulesCore"
@@ -1704,9 +1939,9 @@ version = "1.8.0"
 
 [[deps.StatsBase]]
 deps = ["AliasTables", "DataAPI", "DataStructures", "IrrationalConstants", "LinearAlgebra", "LogExpFunctions", "Missings", "Printf", "Random", "SortingAlgorithms", "SparseArrays", "Statistics", "StatsAPI"]
-git-tree-sha1 = "adb9da019510162e67a4493fc235c23203d8b09e"
+git-tree-sha1 = "85faad09701372d7cbd37f3d1acdc06986d495dc"
 uuid = "2913bbd2-ae8a-5f71-8c99-4fb6c76f3a91"
-version = "0.34.13"
+version = "0.34.14"
 
 [[deps.StringManipulation]]
 deps = ["PrecompileTools", "StyledStrings"]
@@ -1775,9 +2010,9 @@ weakdeps = ["PrettyTables"]
 
 [[deps.SymbolicLimits]]
 deps = ["PrecompileTools", "SymbolicUtils", "TermInterface"]
-git-tree-sha1 = "cdf3f5760ff2ece5abe16f26a92a3f7da0eb8276"
+git-tree-sha1 = "f2c8acdb1621c93a07842de4b65260e74e95897a"
 uuid = "19f23fe9-fdab-4a78-91af-e7b7767979c3"
-version = "1.2.2"
+version = "1.2.3"
 
 [[deps.SymbolicUtils]]
 deps = ["AbstractTrees", "ArrayInterface", "Combinatorics", "ConstructionBase", "DataStructures", "DocStringExtensions", "DynamicPolynomials", "EnumX", "ExproniconLite", "Graphs", "LinearAlgebra", "MacroTools", "Moshi", "MultivariatePolynomials", "MutableArithmetics", "NaNMath", "OrderedCollections", "PrecompileTools", "ReadOnlyArrays", "SciMLPublic", "Setfield", "SparseArrays", "SpecialFunctions", "StaticArraysCore", "SymbolicIndexingInterface", "TaskLocalValues", "TermInterface", "WeakCacheSets"]
@@ -1948,9 +2183,9 @@ version = "0.1.0"
 
 [[deps.XZ_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl"]
-git-tree-sha1 = "e52eca002a11c30a858185efdfb15311e1c7a6bf"
+git-tree-sha1 = "fa1ee5ad9fa54c034e5b076efb2040a271bfd891"
 uuid = "ffd25f8a-64ca-5728-b0f7-c24cf3aae800"
-version = "5.8.4+0"
+version = "5.8.5+0"
 
 [[deps.Xorg_libICE_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl"]
@@ -1966,9 +2201,9 @@ version = "1.2.6+0"
 
 [[deps.Xorg_libX11_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl", "Xorg_libxcb_jll", "Xorg_xtrans_jll"]
-git-tree-sha1 = "ce91b54a5f90c4f27df6950706234b34e49cf79e"
+git-tree-sha1 = "e975c358830aa5e4b102417c6a966d2a0bdc1940"
 uuid = "4f6342f7-b3d2-589e-9d20-edeb45f2b2bc"
-version = "1.8.14+0"
+version = "1.8.14+1"
 
 [[deps.Xorg_libXau_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl"]
@@ -2103,9 +2338,9 @@ version = "1.3.2+0"
 
 [[deps.Zstd_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl"]
-git-tree-sha1 = "446b23e73536f84e8037f5dce465e92275f6a308"
+git-tree-sha1 = "d8ddbe9d8bcde5bde9aa55c26020e6f53683fba6"
 uuid = "3161d3a3-bdf6-5164-811a-617609db77b4"
-version = "1.5.7+1"
+version = "1.6.0+1"
 
 [[deps.eudev_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl"]
@@ -2156,9 +2391,9 @@ version = "1.13.4+0"
 
 [[deps.libfdk_aac_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl"]
-git-tree-sha1 = "646634dd19587a56ee2f1199563ec056c5f228df"
+git-tree-sha1 = "f4b5792967cc898b39fe56ef7c93e0075d2027f4"
 uuid = "f638f0a6-7fb0-5443-88ba-1cc74229b280"
-version = "2.0.4+0"
+version = "3.0.0+0"
 
 [[deps.libinput_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl", "eudev_jll", "libevdev_jll", "mtdev_jll"]
@@ -2202,15 +2437,15 @@ version = "17.8.3+0"
 
 [[deps.x264_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl"]
-git-tree-sha1 = "14cc7083fc6dff3cc44f2bc435ee96d06ed79aa7"
+git-tree-sha1 = "259b60b03674ab6a9eb638ec31b8705762c4c31d"
 uuid = "1270edf5-f2f9-52d2-97e9-ab00b5d0237a"
-version = "10164.0.1+0"
+version = "10165.0.0+0"
 
 [[deps.x265_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl"]
-git-tree-sha1 = "e7b67590c14d487e734dcb925924c5dc43ec85f3"
+git-tree-sha1 = "2157099b8ffffc130d5ebc67d38ea501b6101f97"
 uuid = "dfaa095f-4041-5dcd-9319-2fabd8486b76"
-version = "4.1.0+0"
+version = "4.2.0+0"
 
 [[deps.xkbcommon_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl", "Xorg_libxcb_jll", "Xorg_xkeyboard_config_jll"]
@@ -2226,9 +2461,16 @@ version = "1.13.0+0"
 # ╠═32ff3c1b-8b8c-4797-90bb-192a7549e8f3
 # ╟─8e93e367-7468-4e0b-bf4e-bdc36ae1fcc7
 # ╠═f2d52f4c-a52a-4c57-afd8-8f9505fcefb8
+# ╟─0f5bdb72-c2c4-4747-a7ae-76f6d0062c16
 # ╠═5943e1e1-1ec2-4d80-9e9e-89af49713743
 # ╟─95831234-022b-489d-86ea-ff738b91c2ff
 # ╠═1fcb28a2-188f-46b5-b84b-c7ae696fd7b8
+# ╟─78503201-a7ca-4cc6-a838-2ffd7240a175
+# ╟─b51bdc6c-83b2-4558-86f8-d6b3d243ff07
+# ╠═b1ce2d52-5514-448b-b1d5-3835b3311bf2
+# ╟─96077f2e-f023-415b-83c8-d9a142e4f062
+# ╟─4e58f1c9-3fb4-4d36-813d-8a81ead6990f
+# ╠═5e61d853-95da-4027-b57d-4a82fa74d5b5
 # ╟─d469083f-b4fe-4554-8d1b-a547190d771c
 # ╠═6f39a6cd-76eb-4c25-a89b-5c92d8e88813
 # ╠═8645fd68-8548-4482-b526-7ad92e4c8cbd
@@ -2244,6 +2486,9 @@ version = "1.13.0+0"
 # ╟─4fbb844c-2e1c-4191-b0ff-bc361ad4eaa5
 # ╠═0966482d-ce34-4df1-883a-949cfb437230
 # ╟─076bbc89-9b9a-4a68-8373-7cf0e55f9eea
+# ╠═110ff52a-f6fc-41c2-b9ef-2a9f54a763a9
 # ╠═e8297442-a6d1-4107-9c9f-b1354ba428e3
+# ╟─bc1c1589-05dd-46db-a573-57e55d2bb8e9
+# ╠═9bc2c22f-2c88-49dd-b7be-c8da16e0002c
 # ╟─00000000-0000-0000-0000-000000000001
 # ╟─00000000-0000-0000-0000-000000000002
