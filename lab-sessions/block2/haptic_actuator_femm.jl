@@ -70,7 +70,7 @@ begin
                                    magnet_z=0.0, radial_air_gap=0.5,
                                    coil_thickness=1.0, coil_length=10.0,
                                    coil_gap=2.0, coil_z=0.0,
-                                   boundary_radius=165.0, coil_edge_mesh=0.2,
+                                   boundary_radius=300.0, coil_edge_mesh=0.05,
                                    current=0.2, turns=99)
         dimensions = (magnet_radius, magnet_length, radial_air_gap, coil_thickness,
                       coil_length, coil_gap, boundary_radius, coil_edge_mesh)
@@ -155,8 +155,8 @@ sweep_settings = (
         coil_length = 10.0,
         coil_gap = 2.0,
     ),
-    positions_mm = range(-5, 5, 21),
-    currents_A = range(-0.5, 0.5, 2),
+    positions_mm = range(-5, 5, 31),
+    currents_A = range(-0.5, 0.5, 31),
 )
 
 # ╔═╡ 45556108-24cc-46ac-a95d-0656744ed777
@@ -188,6 +188,10 @@ function solve_force_sweep(api, settings)
 
                             circuit_current, voltage, flux_linkage =
                                 api.mo_getcircuitproperties("coil")
+
+                            api.mo_clearblock()
+                            api.mo_groupselectblock() # select all
+                            coenergy = real(api.mo_blockintegral(17))
                             push!(rows, (
                                 z_mm=z,
                                 current_A=real(circuit_current),
@@ -195,6 +199,7 @@ function solve_force_sweep(api, settings)
                                 coil_force_z_N=coil_force,
                                 voltage_V=voltage,
                                 flux_linkage_Wb_turn=flux_linkage,
+                                magnetic_coenergy=coenergy,
                             ))
                         finally
                             api.mo_close()
@@ -217,8 +222,6 @@ force_table = solve_force_sweep(femm, sweep_settings)
 # ╔═╡ aafabb30-b6de-4c63-865b-1d6438353de0
 md"""
 The force columns use the model's positive axial direction. The magnet force uses the weighted stress tensor (integral 19). The combined winding force uses the steady-state Lorentz integral (12). The model is rebuilt at each position to keep the axis segments connected to the magnet ends.
-
-At zero current the winding force should be near zero. Reversing the current should reverse the winding force approximately. Compare winding and magnet forces as a mesh and boundary check.
 """
 
 # ╔═╡ 6bc17377-022f-4fb3-b280-313e3b7aa957
@@ -234,6 +237,9 @@ begin
         force = [by_point[(i, z)].coil_force_z_N for z in position, i in current]
         linkage = [real(by_point[(i, z)].flux_linkage_Wb_turn)
                    for z in position, i in current]
+        coenergy_J = [real(by_point[(i, z)].magnetic_coenergy)
+                   for z in position, i in current]
+        magnet_f = [by_point[(i, z)].magnet_force_z_N for z in position, i in current]
 
         # incremental inductance
         inductance_H = diff(linkage; dims=2) ./ reshape(diff(current), 1, :)
@@ -246,12 +252,14 @@ begin
             axes..., title="Coil flux linkage (Wb)")
         inductance_plot = Plots.heatmap(
             midpoint_A, position, 1_000 .* inductance_H;
-            xlabel="Coil current (A)",
-            ylabel="Magnet position (mm)",
-            title="Coil incremental inductance (mH) ",
-        )
+                axes..., title="Coil incremental inductance (mH)")
+        coenergy_plot = Plots.contourf(current, position, coenergy_J;
+            axes..., title="Magnetic field coenergy (J)")
+        magnet_f_plot=Plots.contourf(current, position, magnet_f;
+                axes..., title="Magnet force (N)")
 
-        Plots.plot(force_plot, linkage_plot, inductance_plot; layout=(3, 1), size=(640, 1200))
+        Plots.plot(force_plot, magnet_f_plot, coenergy_plot, linkage_plot, inductance_plot; layout=(5, 1), size=(600, 1200))
+        
     end
 end
 
@@ -274,7 +282,7 @@ PlutoTeachingTools = "~0.5.0"
 PLUTO_MANIFEST_TOML_CONTENTS = """
 # This file is machine-generated - editing it directly is not advised
 
-julia_version = "1.10.13"
+julia_version = "1.10.14"
 manifest_format = "2.0"
 project_hash = "8328b1969a9c2742fe394efed215c71ab82437e4"
 
